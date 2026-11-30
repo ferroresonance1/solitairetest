@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Solitaire</title>
+<meta name="theme-color" content="#123f28">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Solitaire">
+<meta name="description" content="Klondike solitaire that scales to any screen. Works offline.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root{ --cw:92px; --ch:128px; --gap:14px; --fs:15px; --pip:44px; }
+  html,body{height:100%;overflow:hidden}
+  body{margin:0;background:#1b5e3b;font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;color:#fff;
+       overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;
+       padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  #topbar{display:flex;gap:8px;align-items:center;padding:8px 10px;background:#123f28;flex-wrap:wrap}
+  button{min-height:44px;min-width:56px;background:#2e8b57;color:#fff;border:0;border-radius:8px;
+         cursor:pointer;font-size:15px;padding:0 10px;touch-action:manipulation}
+  button:active{background:#3aa06a}
+  .stats{font-size:14px;opacity:.9;margin-left:auto;display:flex;gap:10px}
+  #board{position:relative;padding:8px;touch-action:pan-y;overflow-y:auto;overflow-x:hidden;
+         height:calc(100vh - 60px);display:flex;flex-direction:column;align-items:center}
+  .row{display:flex;gap:var(--gap);align-items:flex-start;touch-action:none}
+  .spacer{width:var(--cw)}
+  .pile{position:relative;width:var(--cw);min-height:var(--ch);touch-action:none}
+  .empty{border:2px dashed rgba(255,255,255,.35);border-radius:8px;width:var(--cw);height:var(--ch)}
+  .card{position:absolute;left:0;width:var(--cw);height:var(--ch);border-radius:8px;background:#fff;
+        box-shadow:0 1px 3px rgba(0,0,0,.45);padding:4px;user-select:none;touch-action:none}
+  .card.down{background:repeating-linear-gradient(45deg,#2b7,#2b7 8px,#175 8px,#175 16px)}
+  .corner{font-size:var(--fs);line-height:1.05;font-weight:700}
+  .corner.br{position:absolute;bottom:4px;right:4px;transform:rotate(180deg)}
+  .pip{position:absolute;inset:22% 0 22% 0;display:flex;align-items:center;justify-content:center;
+       font-size:var(--pip);opacity:.22}
+  .count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+         font-size:calc(var(--cw)*.28);font-weight:700;color:#fff;opacity:.85}
+  .ghost{position:fixed;z-index:50;pointer-events:none}
+  .ghost .card{position:absolute;box-shadow:0 6px 14px rgba(0,0,0,.5)}
+  #winmsg{display:none;position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);
+          background:#123f28;border:2px solid #3aa06a;padding:20px 28px;border-radius:12px;
+          font-size:20px;text-align:center;z-index:60}
+  #winmsg button{margin-top:12px}
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <button id="new">New</button>
+  <button id="undo">Undo</button>
+  <button id="drawmode">Draw 3</button>
+  <button id="auto">Auto</button>
+  <div class="stats"><span>Score <b id="score">0</b></span><span>Moves <b id="moves">0</b></span><span id="timer">0:00</span></div>
+</div>
+
+<div id="board"></div>
+<div id="winmsg"></div>
+
+<script>
+let CW=92, CH=128, GAP=14, OFFU=30, OFFD=16;
+const SUITS=['\u2660','\u2665','\u2666','\u2663'];           // spade, heart, diamond, club
+const isRed = s => s===1 || s===2;
+const rankLabel = r => ['A','2','3','4','5','6','7','8','9','10','J','Q','K'][r-1];
+
+let stock=[], waste=[], found=[[],[],[],[]], tab=[];
+let history=[], score=0, moves=0, drawCount=3, startTime=Date.now(), drag=null, lastTap={idx:-1,time:0,pile:''};
+
+function getPile(n){
+  if(n==='stock') return stock;
+  if(n==='waste') return waste;
+  if(n[0]==='f')  return found[+n[1]];
+  return tab[+n[1]];
+}
+
+/* ---------- sizing ---------- */
+function layout(){
+  const vw=window.innerWidth, vh=window.innerHeight;
+  const pad=8, rowGap=12;
+  GAP = Math.max(4, Math.round(vw/72));
+  // width limit: 7 columns + 6 gaps + padding
+  const cwW = Math.floor((vw - pad*2 - GAP*6) / 7);
+  // height limit: top row (CH) + deepest pile (CH + 6 face-down + 12 face-up offsets)
+  // offsets are proportional to CH: OFFU = 0.22*CH, OFFD = 0.12*CH  ->  pile = 4.36*CH
+  const bar = document.getElementById('topbar').offsetHeight || 60;
+  const cwH = Math.floor((vh - bar - pad*2 - rowGap) / (1.35 * 5.36));
+  CW = Math.min(cwW, cwH, 110);
+  CH = Math.round(CW * 1.35);
+  OFFU = Math.max(6, Math.round(CH*0.22));
+  OFFD = Math.max(4, Math.round(CH*0.12));
+  const r=document.documentElement.style;
+  r.setProperty('--cw',CW+'px'); r.setProperty('--ch',CH+'px'); r.setProperty('--gap',GAP+'px');
+  r.setProperty('--fs',Math.max(10,Math.round(CW*0.17))+'px');
+  r.setProperty('--pip',Math.max(16,Math.round(CW*0.45))+'px');
+  document.getElementById('board').style.height=(vh-bar)+'px';
+  render();
+}
+
+/* ---------- deal ---------- */
+function newGame(){
+  const deck=[];
+  for(let s=0;s<4;s++) for(let r=1;r<=13;r++) deck.push({id:s*13+r,rank:r,suit:s,faceUp:false});
+  for(let i=deck.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [deck[i],deck[j]]=[deck[j],deck[i]]; }
+  stock=deck; waste=[]; found=[[],[],[],[]]; tab=[];
+  for(let i=0;i<7;i++){
+    const p=[];
+    for(let j=0;j<=i;j++){ const c=stock.shift(); c.faceUp=(j===i); p.push(c); }
+    tab[i]=p;
+  }
+  history=[]; score=0; moves=0; startTime=Date.now();
+  document.getElementById('winmsg').style.display='none';
+  render();
+}
+
+/* ---------- rules ---------- */
+function validRun(pile, idx){
+  for(let i=idx;i<pile.length-1;i++){
+    const a=pile[i], b=pile[i+1];
+    if(!a.faceUp || !b.faceUp) return false;
+    if(!(isRed(a.suit)!==isRed(b.suit) && a.rank===b.rank+1)) return false;
+  }
+  return true;
+}
+function canPlace(pile, card){
+  if(pile.length===0) return card.rank===13;
+  const top=pile[pile.length-1];
+  return top.faceUp && isRed(top.suit)!==isRed(card.suit) && top.rank===card.rank+1;
+}
+function canFoundation(pile, card){
+  if(pile.length===0) return card.rank===1;
+  const top=pile[pile.length-1];
+  return top.suit===card.suit && card.rank===top.rank+1;
+}
+function validMove(from,to,cards){
+  if(to[0]==='f'){
+    if(cards.length!==1) return false;
+    if(from==='stock') return false;
+    return canFoundation(getPile(to), cards[0]);
+  }
+  if(from==='stock') return false;
+  if(from==='waste' && cards.length!==1) return false;
+  if(to===from) return false;
+  if(from[0]==='t' && !validRun(getPile(from), getPile(from).length-cards.length)) return false;
+  return canPlace(getPile(to), cards[0]);
+}
+
+/* ---------- moves ---------- */
+function doMove(from,to,count){
+  const src=getPile(from), dst=getPile(to);
+  const cards=src.slice(src.length-count);
+  if(!validMove(from,to,cards)) return false;
+  const entry={type:'move',from,to,count,prevScore:score,prevMoves:moves,flipped:false};
+  src.length = src.length-count;
+  if(from[0]==='t' && src.length && !src[src.length-1].faceUp){
+    src[src.length-1].faceUp=true; entry.flipped=true;
+  }
+  cards.forEach(c=>dst.push(c));
+  if(to[0]==='f') score += 10;
+  else if(from[0]==='f') score -= 15;
+  else if(from==='waste') score += 5;
+  else if(entry.flipped) score += 5;
+  score = Math.max(0, score);
+  moves++;
+  history.push(entry);
+  checkWin();
+  return true;
+}
+
+function draw(){
+  if(stock.length===0){
+    if(waste.length===0) return;
+    history.push({type:'recycle',prevScore:score,prevMoves:moves});
+    const newStock = waste.slice().reverse().map(c=>{c.faceUp=false;return c;});
+    stock=newStock; waste=[];
+    score=Math.max(0,score-100);
+    render(); return;
+  }
+  const n=Math.min(drawCount, stock.length);
+  const moved=[];
+  for(let i=0;i<n;i++){ const c=stock.pop(); c.faceUp=true; waste.push(c); moved.push(c); }
+  history.push({type:'draw',cards:moved,prevScore:score,prevMoves:moves});
+  moves++;
+  render();
+}
+
+function undo(){
+  const h=history.pop();
+  if(!h) return;
+  score=h.prevScore; moves=h.prevMoves;
+  if(h.type==='draw'){
+    for(let i=h.cards.length-1;i>=0;i--){ const c=h.cards[i]; c.faceUp=false; stock.push(c); }
+    waste.length -= h.cards.length;
+  } else if(h.type==='recycle'){
+    waste = stock.slice().reverse().map(c=>{c.faceUp=true;return c;});
+    stock=[];
+  } else {
+    const src=getPile(h.from), dst=getPile(h.to);
+    const cards=dst.splice(dst.length-h.count, h.count);
+    if(h.flipped) src[src.length-1].faceUp=false;
+    cards.forEach(c=>src.push(c));
+  }
+  document.getElementById('winmsg').style.display='none';
+  render();
+}
+
+/* ---------- auto move on tap ---------- */
+function tryAutoMove(name, idx){
+  const pile=getPile(name);
+  if(idx!==pile.length-1){
+    const cards=pile.slice(idx);
+    let best=null;
+    for(let i=0;i<7;i++){
+      const t='t'+i;
+      if(t===name) continue;
+      const tp=getPile(t);
+      if(canPlace(tp,cards[0])){
+        const v=(tp.length>0?10:0)+(idx>0?5:0);
+        if(!best || v>best.v) best={t,v};
+      }
+    }
+    if(best) doMove(name,best.t,cards.length);
+    return;
+  }
+  const c=pile[pile.length-1];
+  if(name!=='f' && canFoundation(found[c.suit],c)){ doMove(name,'f'+c.suit,1); return; }
+  let best=null;
+  for(let i=0;i<7;i++){
+    const t='t'+i;
+    if(t===name) continue;
+    const tp=getPile(t);
+    if(canPlace(tp,c)){
+      let v = tp.length>0 ? 10 : 0;
+      if(name[0]==='t' && idx>0) v+=5;
+      if(!best || v>best.v) best={t,v};
+    }
+  }
+  if(best) doMove(name,best.t,1);
+}
+
+function autoFinish(){
+  const step=()=>{
+    let did=false;
+    for(let i=0;i<7;i++){
+      const p=tab[i];
+      if(p.length && p[p.length-1].faceUp && canFoundation(found[p[p.length-1].suit],p[p.length-1])){
+        doMove('t'+i,'f'+p[p.length-1].suit,1); did=true;
+      }
+    }
+    const w=waste[waste.length-1];
+    if(w && canFoundation(found[w.suit],w)){ doMove('waste','f'+w.suit,1); did=true; }
+    render();
+    if(did && !found.every(f=>f.length===13)) setTimeout(step,120);
+  };
+  step();
+}
+
+function isWon(){ return found.every(f=>f.length===13); }
+function checkWin(){
+  if(isWon()){
+    const m=document.getElementById('winmsg');
+    m.innerHTML='&#127881; You won!<br><span style="font-size:15px">Score '+score+' in '+moves+' moves</span>'+
+                '<br><button id="wnew">New deal</button>';
+    m.style.display='block';
+    document.getElementById('wnew').onclick=newGameRequest;
+  }
+}
+
+/* ---------- persistence ---------- */
+function save(){
+  try{ localStorage.setItem('solitaire2', JSON.stringify({stock,waste,found,tab,history,score,moves,drawCount,startTime})); }catch(e){}
+}
+function load(){
+  try{
+    const s=JSON.parse(localStorage.getItem('solitaire2'));
+    if(!s || !s.stock) return false;
+    stock=s.stock; waste=s.waste; found=s.found; tab=s.tab;
+    history=s.history||[]; score=s.score||0; moves=s.moves||0;
+    drawCount=s.drawCount||3; startTime=s.startTime||Date.now();
+    return true;
+  }catch(e){ return false; }
+}
+
+/* ---------- rendering ---------- */
+function cardDom(c,i,name){
+  const ce=document.createElement('div');
+  ce.className='card'+(c.faceUp?' up':' down');
+  ce.dataset.idx=i;
+  if(c.faceUp){
+    const r=rankLabel(c.rank);
+    ce.style.color = isRed(c.suit) ? '#c0392b' : '#151515';
+    ce.innerHTML='<div class="corner tl">'+r+'<br>'+SUITS[c.suit]+'</div>'+
+                 '<div class="pip">'+SUITS[c.suit]+'</div>'+
+                 '<div class="corner br">'+r+'<br>'+SUITS[c.suit]+'</div>';
+  }
+  return ce;
+}
+
+function makePile(name){
+  const el=document.createElement('div');
+  el.className='pile'; el.dataset.pile=name;
+  const cards=getPile(name);
+
+  if(name==='stock'){
+    const c=document.createElement('div');
+    c.className='card down'; c.dataset.idx=0;
+    if(cards.length) c.innerHTML='<div class="count">'+cards.length+'</div>';
+    el.appendChild(c);
+    el.style.height=CH+'px';
+    return el;
+  }
+  if(name==='waste'){
+    const start=Math.max(0,cards.length-3);
+    let h=CH;
+    for(let i=start;i<cards.length;i++){
+      const ce=cardDom(cards[i],i,name);
+      const top=(i-start)*Math.round(OFFU*0.5);
+      ce.style.top=top+'px'; h=top+CH;
+      el.appendChild(ce);
+    }
+    if(!cards.length){ const ph=document.createElement('div'); ph.className='empty'; el.appendChild(ph); }
+    el.style.height=h+'px';
+    return el;
+  }
+  if(!cards.length){
+    const ph=document.createElement('div'); ph.className='empty';
+    el.appendChild(ph); el.style.height=CH+'px';
+    return el;
+  }
+  if(name[0]==='f'){
+    // foundations show only the top card
+    const topCard=cards[cards.length-1];
+    const ce=cardDom(topCard,cards.length-1,name);
+    ce.style.top='0px';
+    el.appendChild(ce);
+    el.style.height=CH+'px';
+    return el;
+  }
+  const tops=[]; let t=0;
+  cards.forEach((c,i)=>{
+    tops.push(t); t += c.faceUp?OFFU:OFFD;
+    const ce=cardDom(c,i,name);
+    ce.style.top=tops[i]+'px';
+    el.appendChild(ce);
+  });
+  el.style.height=(tops[tops.length-1]+CH)+'px';
+  return el;
+}
+
+function render(){
+  const board=document.getElementById('board');
+  board.innerHTML='';
+  const top=document.createElement('div'); top.className='row';
+  top.appendChild(makePile('stock'));
+  top.appendChild(makePile('waste'));
+  const sp=document.createElement('div'); sp.className='spacer'; top.appendChild(sp);
+  for(let i=0;i<4;i++) top.appendChild(makePile('f'+i));
+  board.appendChild(top);
+
+  const row2=document.createElement('div'); row2.className='row'; row2.style.marginTop='12px';
+  for(let i=0;i<7;i++) row2.appendChild(makePile('t'+i));
+  board.appendChild(row2);
+
+  document.getElementById('score').textContent=score;
+  document.getElementById('moves').textContent=moves;
+  document.getElementById('drawmode').textContent='Draw '+drawCount;
+  save();
+}
+
+/* ---------- touch: tap to move, drag to place ---------- */
+const board=document.getElementById('board');
+
+board.addEventListener('pointerdown',e=>{
+  const pe=e.target.closest('.pile');
+  if(!pe) return;
+  const name=pe.dataset.pile;
+  if(name==='stock'){ draw(); return; }
+  const ce=e.target.closest('.card');
+  if(!ce) return;
+  const idx=+ce.dataset.idx;
+  const pile=getPile(name);
+  if(!pile[idx] || !pile[idx].faceUp) return;
+  if((name==='waste' || name[0]==='f') && idx!==pile.length-1) return;
+  if(name[0]==='t' && !validRun(pile,idx)) return;
+
+  // double tap sends the top card to its foundation
+  const now=Date.now();
+  if(lastTap.pile===name && lastTap.idx===idx && now-lastTap.time<350 && idx===pile.length-1){
+    const c=pile[idx];
+    if(name!=='f' && canFoundation(found[c.suit],c)){ doMove(name,'f'+c.suit,1); render(); return; }
+  }
+  lastTap={pile:name,idx:idx,time:now};
+
+  drag={name,idx,x0:e.clientX,y0:e.clientY,moved:false,ghost:null};
+  window.addEventListener('pointermove',onMove);
+  window.addEventListener('pointerup',onUp);
+  window.addEventListener('pointercancel',onUp);
+  e.preventDefault();
+});
+
+function onMove(e){
+  if(!drag) return;
+  const dx=e.clientX-drag.x0, dy=e.clientY-drag.y0;
+  if(!drag.moved && Math.hypot(dx,dy)>8){
+    drag.moved=true;
+    const g=document.createElement('div'); g.className='ghost';
+    const cards=getPile(drag.name).slice(drag.idx);
+    let off=0;
+    cards.forEach(c=>{ const ce=cardDom(c,0,drag.name); ce.style.top=off+'px'; g.appendChild(ce); off+=OFFU; });
+    g.style.left=(drag.x0-CW/2)+'px'; g.style.top=(drag.y0-CH*0.25)+'px';
+    document.body.appendChild(g);
+    drag.ghost=g;
+    const el=document.querySelector('.pile[data-pile="'+drag.name+'"]');
+    const cs=el.querySelectorAll('.card');
+    for(const c of cs){ if(+c.dataset.idx >= drag.idx) c.style.visibility='hidden'; }
+  }
+  if(drag.ghost){
+    drag.ghost.style.left=(e.clientX-CW/2)+'px';
+    drag.ghost.style.top=(e.clientY-CH*0.25)+'px';
+  }
+}
+
+function onUp(e){
+  window.removeEventListener('pointermove',onMove);
+  window.removeEventListener('pointerup',onUp);
+  window.removeEventListener('pointercancel',onUp);
+  if(!drag) return;
+  const d=drag; drag=null;
+  if(d.ghost){
+    d.ghost.remove();
+    const tgt=document.elementFromPoint(e.clientX,e.clientY);
+    const tp=tgt ? tgt.closest('.pile') : null;
+    if(tp && tp.dataset.pile!==d.name){
+      const cards=getPile(d.name).slice(d.idx);
+      doMove(d.name, tp.dataset.pile, cards.length);
+    }
+    render();
+  } else {
+    tryAutoMove(d.name,d.idx);
+    render();
+  }
+}
+
+/* ---------- controls ---------- */
+function newGameRequest(){
+  const inProgress = moves>0 && !isWon();
+  if(inProgress && !confirm('Start a new deal? Your current game ('+moves+' moves, score '+score+') will be lost.')) return;
+  newGame();
+}
+
+document.getElementById('new').onclick=newGameRequest;
+document.getElementById('undo').onclick=undo;
+document.getElementById('auto').onclick=autoFinish;
+document.getElementById('drawmode').onclick=function(){
+  drawCount = drawCount===3 ? 1 : 3;
+  render();
+};
+
+window.addEventListener('resize',layout);
+window.addEventListener('orientationchange',layout);
+
+setInterval(()=>{
+  const s=Math.floor((Date.now()-startTime)/1000);
+  document.getElementById('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+},1000);
+
+if(!load()) newGame();
+layout();
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>{
+    navigator.serviceWorker.register('./sw.js').catch(()=>{});   // fails on file://, harmless
+  });
+}
+</script>
+</body>
+</html>
