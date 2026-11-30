@@ -3,7 +3,7 @@
 
 const CACHE_NAME = 'solitaire2-v1';
 const APP_SHELL = [
-  './solitaire2.html',
+  './index.html',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -33,7 +33,7 @@ self.addEventListener('fetch', (e) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;          // never intercept cross-origin requests
-  const shell = new URL('./solitaire2.html', self.location);
+  const shell = new URL('./index.html', self.location);
 
   // navigations: try the network so an updated app is picked up, fall back to the cached shell offline
   if (req.mode === 'navigate') {
