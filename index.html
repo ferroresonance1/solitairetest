@@ -51,6 +51,7 @@
 
 <div id="topbar">
   <button id="new">New</button>
+  <button id="reset">Reset</button>
   <button id="undo">Undo</button>
   <button id="drawmode">Draw 3</button>
   <button id="auto">Auto</button>
@@ -67,6 +68,7 @@ const isRed = s => s===1 || s===2;
 const rankLabel = r => ['A','2','3','4','5','6','7','8','9','10','J','Q','K'][r-1];
 
 let stock=[], waste=[], found=[[],[],[],[]], tab=[];
+let deal=null;                                   // the shuffle of the current game, for Reset
 let history=[], score=0, moves=0, drawCount=3, startTime=Date.now(), drag=null, lastTap={idx:-1,time:0,pile:''};
 
 function getPile(n){
@@ -111,6 +113,7 @@ function newGame(){
     tab[i]=p;
   }
   history=[]; score=0; moves=0; startTime=Date.now();
+  deal=JSON.parse(JSON.stringify({stock,waste,found,tab}));   // remember this shuffle
   document.getElementById('winmsg').style.display='none';
   render();
 }
@@ -270,13 +273,14 @@ function checkWin(){
 
 /* ---------- persistence ---------- */
 function save(){
-  try{ localStorage.setItem('solitaire2', JSON.stringify({stock,waste,found,tab,history,score,moves,drawCount,startTime})); }catch(e){}
+  try{ localStorage.setItem('solitaire2', JSON.stringify({stock,waste,found,tab,deal,history,score,moves,drawCount,startTime})); }catch(e){}
 }
 function load(){
   try{
     const s=JSON.parse(localStorage.getItem('solitaire2'));
     if(!s || !s.stock) return false;
     stock=s.stock; waste=s.waste; found=s.found; tab=s.tab;
+    deal=s.deal||null;
     history=s.history||[]; score=s.score||0; moves=s.moves||0;
     drawCount=s.drawCount||3; startTime=s.startTime||Date.now();
     return true;
@@ -450,7 +454,20 @@ function newGameRequest(){
   newGame();
 }
 
+// reset the current deal back to its starting position, keeping the same shuffle
+function resetGame(){
+  if(!deal){ alert('No shuffle is saved for this game, so there is nothing to reset to. Start a new deal.'); return; }
+  const inProgress = moves>0 && !isWon();
+  if(inProgress && !confirm('Reset to the start of this deal? Your '+moves+' moves and score '+score+' will be lost. The same shuffle is kept.')) return;
+  const d=JSON.parse(JSON.stringify(deal));
+  stock=d.stock; waste=d.waste; found=d.found; tab=d.tab;
+  history=[]; score=0; moves=0; startTime=Date.now();
+  document.getElementById('winmsg').style.display='none';
+  render();
+}
+
 document.getElementById('new').onclick=newGameRequest;
+document.getElementById('reset').onclick=resetGame;
 document.getElementById('undo').onclick=undo;
 document.getElementById('auto').onclick=autoFinish;
 document.getElementById('drawmode').onclick=function(){
