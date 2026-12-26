@@ -67,16 +67,63 @@ function canStackOnFoundation(card, fIdx) {
 }
 
 // ---- Undo ----
+function snapshotState() {
+  return JSON.stringify({
+    stock, waste, foundations, tableau,
+    moves, score, seconds, drawCount,
+    initialDeal, timerStarted
+  });
+}
+function restoreState(s) {
+  stock = s.stock; waste = s.waste; foundations = s.foundations; tableau = s.tableau;
+  moves = s.moves; score = s.score; seconds = s.seconds; drawCount = s.drawCount;
+  initialDeal = s.initialDeal; timerStarted = s.timerStarted;
+}
 function pushHistory() {
-  history.push(JSON.stringify({ stock, waste, foundations, tableau, moves, score }));
+  history.push(snapshotState());
   if (history.length > 300) history.shift();
 }
 function undo() {
   if (!history.length) return;
-  const s = JSON.parse(history.pop());
-  stock = s.stock; waste = s.waste; foundations = s.foundations; tableau = s.tableau;
-  moves = s.moves; score = s.score;
-  updateStats(); render();
+  restoreState(JSON.parse(history.pop()));
+  timeEl.textContent = fmtTime(seconds);
+  updateStats(); render(); saveGame();
+}
+
+// ---- Persistence: keep the game across sessions (PWA-friendly) ----
+const SAVE_KEY = 'klondike-save-v1';
+
+function saveGame() {
+  try {
+    localStorage.setItem(SAVE_KEY, snapshotState());
+  } catch (e) { /* storage unavailable (private mode etc.) — play on without saving */ }
+}
+
+// Returns true if a saved game was restored.
+function loadGame() {
+  let s;
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    s = JSON.parse(raw);
+  } catch (e) { return false; }
+  // basic shape validation before trusting the save
+  if (!s || !Array.isArray(s.tableau) || s.tableau.length !== 7 ||
+      !Array.isArray(s.stock) || !Array.isArray(s.waste) ||
+      !Array.isArray(s.foundations) || s.foundations.length !== 4) return false;
+  restoreState(s);
+  gameActive = true;
+  timeEl.textContent = fmtTime(seconds);
+  $('#drawBtn').textContent = 'Draw ' + drawCount;
+  updateStats();
+  render();
+  // resume the clock if the game was already running
+  if (timerStarted && gameActive) startTimerIfNeeded();
+  return true;
+}
+
+function clearSave() {
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
 }
 
 // ---- Timer ----
@@ -86,6 +133,7 @@ function startTimerIfNeeded() {
   timerId = setInterval(() => {
     seconds++;
     timeEl.textContent = fmtTime(seconds);
+    if (seconds % 5 === 0) saveGame(); // periodic checkpoint while playing
   }, 1000);
 }
 function stopTimer() { clearInterval(timerId); }
@@ -211,6 +259,7 @@ function commitMove(from, idx, n, target) {
   moves++;
   updateStats();
   render();
+  saveGame();
   return cards;
 }
 
@@ -233,7 +282,7 @@ function drawFromStock() {
     }
   }
   moves++;
-  updateStats(); render();
+  updateStats(); render(); saveGame();
 }
 
 function sendToFoundation(from, idx) {
@@ -349,6 +398,7 @@ function autoComplete() {
     autoRunning = false;
     btn.disabled = false;
     render();
+    saveGame();
   };
 
   step();
@@ -363,6 +413,7 @@ function checkWin() {
   $('#winStats').textContent = `Time ${fmtTime(seconds)} · ${moves} moves · Score ${score}`;
   $('#overlay').classList.remove('hidden');
   confetti();
+  clearSave(); // nothing to resume: the game is over
 }
 
 function confetti() {
@@ -412,6 +463,7 @@ function onPointerDown(e) {
         moves++;
         updateStats();
         render();
+        saveGame();
       }
     }
     return;
@@ -562,12 +614,13 @@ function newGame() {
   timeEl.textContent = '0:00';
   moves = 0; score = 0; history = [];
   deal();
-  // remember this deal so "Restart Deal" can replay the exact same cards
+  // remember this deal so "Reset" can replay the exact same cards
   initialDeal = JSON.stringify({ stock, waste, foundations, tableau });
   gameActive = true;
   $('#overlay').classList.add('hidden');
   updateStats();
   render();
+  saveGame();
 }
 
 // Replay the current deal from its original layout.
@@ -584,6 +637,7 @@ function resetDeal() {
   $('#overlay').classList.add('hidden');
   updateStats();
   render();
+  saveGame();
 }
 
 // ---- Wire up ----
@@ -639,7 +693,15 @@ document.addEventListener('keydown', e => {
 
 window.addEventListener('resize', fixTableauHeights);
 
+// Save when the page is hidden/closed (mobile browsers may kill the tab
+// without firing unload, so 'visibilitychange' is the reliable hook).
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && gameActive) saveGame();
+});
+window.addEventListener('pagehide', () => { if (gameActive) saveGame(); });
+
 // Test hook: lets automated tests build cards and inspect state.
 window.mkCard = (suit, rank, up) => ({ suit, rank, up: !!up });
 
-newGame();
+// Boot: resume a saved game if there is one, otherwise deal a new one.
+if (!loadGame()) newGame();

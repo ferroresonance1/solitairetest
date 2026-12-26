@@ -242,14 +242,19 @@ button:disabled { opacity: 0.6; cursor: default; }
   }
   header h1 { text-align: center; }
 
+  /* keep all buttons on a single row */
   .controls {
+    flex-wrap: nowrap;
     justify-content: center;
-    gap: 6px;
+    gap: 5px;
   }
   button {
-    padding: 8px 10px;
-    font-size: 13px;
+    padding: 8px 8px;
+    font-size: 12px;
     min-height: 38px;
+    white-space: nowrap;
+    flex: 0 1 auto;
+    min-width: 0;
   }
 
   .stats {
@@ -271,5 +276,9 @@ button:disabled { opacity: 0.6; cursor: default; }
     --gap: 2px;
     --cw: 12.8vw;
   }
-  button { padding: 7px 8px; font-size: 12px; }
+  button { padding: 7px 4px; font-size: 11px; }
+  .controls { gap: 3px; }
+  .stats { gap: 10px; font-size: 11px; }
+  header { padding: 6px 4px; }
+  header h1 { font-size: 14px; letter-spacing: 0; }
 }
