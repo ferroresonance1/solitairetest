@@ -1,74 +1,52 @@
-/* Service worker for the Solitaire PWA: cache-first assets, network-first navigations,
-   offline fallback to the app shell. */
+/* Klondike Solitaire — service worker: app-shell caching for offline play */
 
-const CACHE_NAME = 'solitaire2-v1';
-const APP_SHELL = [
+const CACHE = 'solitaire-v1';
+const ASSETS = [
+  './',
   './index.html',
-  './manifest.json',
+  './style.css',
+  './game.js',
+  './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/icon-maskable-192.png',
   './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png'
 ];
 
-self.addEventListener('install', (e) => {
+self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
+    caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting())
   );
 });
 
-self.addEventListener('activate', (e) => {
+self.addEventListener('activate', e => {
+  // drop old caches, take control of open pages immediately
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
-self.addEventListener('fetch', (e) => {
-  const req = e.request;
-  if (req.method !== 'GET') return;
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (url.origin !== location.origin) return; // don't touch cross-origin
 
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;          // never intercept cross-origin requests
-  const shell = new URL('./index.html', self.location);
-
-  // navigations: try the network so an updated app is picked up, fall back to the cached shell offline
-  if (req.mode === 'navigate') {
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.status === 200 && res.type === 'basic') {
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()));
-          }
-          return res;
-        })
-        .catch(() => caches.match(shell).then((cached) => cached || Response.json({ offline: true })))
-    );
-    return;
-  }
-
-  // assets: serve from cache immediately, refresh it in the background
+  // Cache-first, falling back to network; navigation requests fall back to index.html
   e.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) {
-        fetch(req).then((res) => {
-          if (res && res.status === 200 && res.type === 'basic') {
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()));
-          }
-        }).catch(() => {});
-        return cached;
-      }
-      return fetch(req)
-        .then((res) => {
-          if (res && res.status === 200 && res.type === 'basic') {
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()));
-          }
-          return res;
-        })
-        .catch(() => caches.match(shell));
+    caches.match(e.request).then(hit => {
+      if (hit) return hit;
+      return fetch(e.request).then(res => {
+        // cache good same-origin responses for next time
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then(cache => cache.put(e.request, copy));
+        }
+        return res;
+      }).catch(() => {
+        if (e.request.mode === 'navigate') return caches.match('./index.html');
+      });
     })
   );
 });
