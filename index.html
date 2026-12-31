@@ -89,13 +89,15 @@
     display:grid; grid-template-columns:repeat(7, 1fr); gap:var(--gap);
   }
   .spacer{ visibility:hidden; }
-  .pile{ position:relative; }
+  .pile{ position:relative; container-type:inline-size; }
   .top-row .pile{ aspect-ratio:5/7; }
   .tableau-row .pile{ display:flex; flex-direction:column; }
 
   /* ---------- Cards ---------- */
   .card{
     width:100%; aspect-ratio:5/7; position:relative; overflow:hidden;
+    /* Measure inner fonts (cqw) against the card itself, not the board. */
+    container-type:inline-size;
     background:var(--card-w); border:1px solid #b9b9b0; border-radius:8px;
     box-shadow:0 2px 5px rgba(0,0,0,.35);
     user-select:none; -webkit-user-select:none; touch-action:none; cursor:pointer;
@@ -109,13 +111,14 @@
   .corner.tl{ top:4px; left:5px; }
   .corner.br{ bottom:4px; right:5px; transform:rotate(180deg); }
   .corner .rank{
-    font-size:clamp(11px, 3.4vw, 22px); font-size:4.3cqw;
+    font-size:clamp(11px, 3.4vw, 22px); font-size:30cqw;
   }
-  .corner .rank.ten{ font-size:3.4cqw; }
-  .corner .suit{ font-size:clamp(9px, 2.6vw, 16px); font-size:3cqw; }
+  .corner .rank.ten{ font-size:24cqw; }
+  .corner .suit{ font-size:clamp(9px, 2.6vw, 16px); font-size:22cqw; }
   .pip{
     position:absolute; inset:0; display:grid; place-items:center;
-    font-size:clamp(26px, 9vw, 56px); font-size:9.5cqw; pointer-events:none;
+    /* Pip suit relative to the card: ~55% of card width, capped so it never dominates. */
+    font-size:clamp(16px, 4.5vw, 40px); font-size:55cqw; pointer-events:none;
     opacity:.92;
   }
   .card.back, .card.face-down{
@@ -130,7 +133,7 @@
   }
   .back-emblem{
     position:absolute; inset:0; display:grid; place-items:center;
-    color:var(--gold); font-size:clamp(18px, 6vw, 34px); font-size:6.5cqw;
+    color:var(--gold); font-size:clamp(16px, 4.5vw, 40px); font-size:45cqw;
     text-shadow:0 1px 3px rgba(0,0,0,.6);
   }
   .card.selected{
@@ -157,10 +160,10 @@
     aspect-ratio:5/7; border:2px dashed rgba(255,255,255,.4); border-radius:8px;
     display:grid; place-items:center;
     color:rgba(255,255,255,.55); font-weight:700;
-    font-size:clamp(18px, 6vw, 30px); font-size:7cqw;
+    font-size:clamp(16px, 4.5vw, 34px); font-size:45cqw;
     background:rgba(0,0,0,.18);
   }
-  .slot.suit{ font-size:clamp(20px, 7vw, 34px); font-size:7.5cqw; }
+  .slot.suit{ font-size:clamp(18px, 5vw, 40px); font-size:50cqw; }
   .stock-count{
     position:absolute; top:-7px; right:-7px; z-index:4;
     background:var(--gold); color:#221a00; border-radius:999px;
