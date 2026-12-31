@@ -115,11 +115,19 @@
   }
   .corner .rank.ten{ font-size:24cqw; }
   .corner .suit{ font-size:clamp(9px, 2.6vw, 16px); font-size:22cqw; }
+  .corner .suit.suit-heart, .corner .suit.suit-spade, .corner .suit.suit-club{
+    font-size:clamp(8px, 2.3vw, 14px); font-size:18cqw;
+  }
   .pip{
     position:absolute; inset:0; display:grid; place-items:center;
-    /* Pip suit relative to the card: ~55% of card width, capped so it never dominates. */
-    font-size:clamp(16px, 4.5vw, 40px); font-size:55cqw; pointer-events:none;
+    pointer-events:none;
     opacity:.92;
+  }
+  /* Suit glyphs differ in how much of their em box they fill: ♦ sits small,
+     ♥ ♠ ♣ fill the box. Size per-suit so all four look the same size. */
+  .pip.suit-diamond{ font-size:clamp(16px, 4.5vw, 40px); font-size:55cqw; }
+  .pip.suit-heart, .pip.suit-spade, .pip.suit-club{
+    font-size:clamp(13px, 3.7vw, 33px); font-size:45cqw;
   }
   .card.back, .card.face-down{
     background:linear-gradient(135deg, #2563eb, #1e3a8a);
@@ -598,10 +606,10 @@
              '<div class="back-emblem">◆</div></div>';
     return '<div class="' + cls.join(' ') + '" data-card-index="' + cardIndex + '" role="button" aria-label="' + label + '">' +
       '<div class="corner tl"><span class="rank' + (card.rank === 10 ? ' ten' : '') + '">' + RANKS[card.rank] + '</span>' +
-      '<span class="suit">' + card.suit + '</span></div>' +
-      '<div class="pip">' + card.suit + '</div>' +
+      '<span class="suit ' + (card.suit === '♦' ? 'suit-diamond' : card.suit === '♥' ? 'suit-heart' : card.suit === '♠' ? 'suit-spade' : 'suit-club') + '">' + card.suit + '</span></div>' +
+      '<div class="pip ' + (card.suit === '♦' ? 'suit-diamond' : card.suit === '♥' ? 'suit-heart' : card.suit === '♠' ? 'suit-spade' : 'suit-club') + '">' + card.suit + '</div>' +
       '<div class="corner br"><span class="rank' + (card.rank === 10 ? ' ten' : '') + '">' + RANKS[card.rank] + '</span>' +
-      '<span class="suit">' + card.suit + '</span></div></div>';
+      '<span class="suit ' + (card.suit === '♦' ? 'suit-diamond' : card.suit === '♥' ? 'suit-heart' : card.suit === '♠' ? 'suit-spade' : 'suit-club') + '">' + card.suit + '</span></div></div>';
   }
 
   function pileHTML(type, index){
