@@ -1,5 +1,5 @@
 /* Klondike Solitaire — offline-first service worker */
-const CACHE = 'klondike-v3';
+const CACHE = 'klondike-v4';
 const ASSETS = [
   './',
   './index.html',

@@ -254,6 +254,17 @@
   </div>
 </div>
 
+<div class="overlay" id="confirmOverlay">
+  <div class="modal">
+    <h2 id="confirmTitle">Start a new game?</h2>
+    <p id="confirmText"></p>
+    <div style="display:flex; gap:10px; justify-content:center; margin-top:16px;">
+      <button class="btn" id="confirmCancelBtn">Cancel</button>
+      <button class="btn" id="confirmOkBtn">Yes, do it</button>
+    </div>
+  </div>
+</div>
+
 <noscript><p style="text-align:center">Please enable JavaScript to play.</p></noscript>
 
 <script>
@@ -845,13 +856,42 @@
   window.addEventListener('pointercancel', () => { endDrag(); });
 
   /* ================= Controls ================= */
+  // Confirm dialog: asks before discarding the current deal.
+  let confirmCallback = null;
+  function confirmAction(title, text, okLabel, fn){
+    $('confirmTitle').textContent = title;
+    $('confirmText').textContent = text;
+    $('confirmOkBtn').textContent = okLabel;
+    confirmCallback = fn;
+    $('confirmOverlay').classList.add('show');
+  }
+  function closeConfirm(){
+    $('confirmOverlay').classList.remove('show');
+    confirmCallback = null;
+  }
+  $('confirmOkBtn').addEventListener('click', () => {
+    const fn = confirmCallback;
+    closeConfirm();
+    if (fn) fn();
+  });
+  $('confirmCancelBtn').addEventListener('click', closeConfirm);
+  $('confirmOverlay').addEventListener('click', e => {
+    if (e.target === $('confirmOverlay')) closeConfirm(); // tap backdrop to dismiss
+  });
+
   $('draw1').addEventListener('click', () => { drawCount = 1; setStatus('Draw 1 selected.'); render(); });
   $('draw3').addEventListener('click', () => { drawCount = 3; setStatus('Draw 3 selected.'); render(); });
   $('undoBtn').addEventListener('click', undo);
   $('hintBtn').addEventListener('click', showHint);
   $('autoBtn').addEventListener('click', autoFinish);
-  $('newBtn').addEventListener('click', newGame);
-  $('restartBtn').addEventListener('click', restart);
+  $('newBtn').addEventListener('click', () => confirmAction(
+    'Start a new game?',
+    'This resets the score and timer and deals a fresh shuffled deck.',
+    'Yes, new game', newGame));
+  $('restartBtn').addEventListener('click', () => confirmAction(
+    'Restart this deal?',
+    'This re-deals a fresh shuffled deck, keeping your score, timer and move count.',
+    'Yes, restart', restart));
   $('playAgainBtn').addEventListener('click', newGame);
   $('soundBtn').addEventListener('click', () => {
     soundOn = !soundOn;
