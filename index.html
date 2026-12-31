@@ -2,84 +2,885 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="theme-color" content="#1b5e20">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b5d33">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" href="favicon.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Klondike">
+<meta name="description" content="Classic Klondike solitaire — play offline on your phone or desktop.">
 <title>Klondike Solitaire</title>
-<link rel="stylesheet" href="style.css">
+<style>
+  :root{
+    --gold:#f5c542;
+    --felt-1:#0e6e3e;
+    --felt-2:#084d2a;
+    --card-w:#fdfdf8;
+    --red:#c0392b;
+    --black:#17171f;
+    --gap:8px;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; padding:0; }
+  body{
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(1200px 600px at 50% -10%, rgba(255,255,255,.12), transparent 60%),
+      linear-gradient(160deg, var(--felt-1), var(--felt-2) 70%);
+    color:#fff;
+    min-height:100dvh;
+  }
+  .app{
+    max-width:920px;
+    margin:0 auto;
+    padding:12px 12px calc(env(safe-area-inset-bottom, 0px) + 18px);
+  }
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex; flex-wrap:wrap; align-items:center; gap:10px;
+    justify-content:space-between;
+  }
+  h1{
+    margin:0; font-size:clamp(20px, 5vw, 30px); letter-spacing:.5px;
+    color:var(--gold); text-shadow:0 2px 8px rgba(0,0,0,.45);
+    display:flex; align-items:center; gap:8px;
+  }
+  h1 .suit{ font-size:.85em; }
+  .chips{ display:flex; flex-wrap:wrap; gap:6px; }
+  .chip{
+    background:rgba(0,0,0,.38); border:1px solid rgba(255,255,255,.14);
+    padding:6px 11px; border-radius:999px; font-size:13px; white-space:nowrap;
+  }
+  .chip strong{ color:var(--gold); font-weight:700; }
+
+  /* ---------- Controls ---------- */
+  .controls{
+    display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+    margin:12px 0 6px;
+  }
+  .segmented{
+    display:inline-flex; background:rgba(0,0,0,.38);
+    border:1px solid rgba(245,197,66,.45); border-radius:999px; overflow:hidden;
+  }
+  .segmented button{
+    border:0; background:transparent; color:#fff; padding:9px 14px;
+    font:inherit; cursor:pointer; min-height:40px;
+  }
+  .segmented button.active{ background:var(--gold); color:#221a00; font-weight:700; }
+  .btn{
+    min-height:40px; padding:9px 15px; border-radius:999px;
+    border:1px solid rgba(245,197,66,.55);
+    background:rgba(0,0,0,.38); color:#fff; font:inherit; cursor:pointer;
+    transition:transform .06s ease, background .15s ease;
+  }
+  .btn:active{ transform:scale(.96); }
+  .btn.primary{ background:var(--gold); color:#221a00; font-weight:700; border-color:var(--gold); }
+  .btn:disabled{ opacity:.45; cursor:default; }
+  .status{ min-height:20px; font-size:14px; color:#d9f2e2; margin:2px 0 10px; }
+
+  /* ---------- Board ---------- */
+  .board{ container-type:inline-size; display:flex; flex-direction:column; gap:14px; }
+  .top-row, .tableau-row{
+    display:grid; grid-template-columns:repeat(7, 1fr); gap:var(--gap);
+  }
+  .spacer{ visibility:hidden; }
+  .pile{ position:relative; }
+  .top-row .pile{ aspect-ratio:5/7; }
+  .tableau-row .pile{ display:flex; flex-direction:column; }
+
+  /* ---------- Cards ---------- */
+  .card{
+    width:100%; aspect-ratio:5/7; position:relative; overflow:hidden;
+    background:var(--card-w); border:1px solid #b9b9b0; border-radius:8px;
+    box-shadow:0 2px 5px rgba(0,0,0,.35);
+    user-select:none; -webkit-user-select:none; touch-action:none; cursor:pointer;
+  }
+  .card.red{ color:var(--red); }
+  .card.black{ color:var(--black); }
+  .corner{
+    position:absolute; display:flex; flex-direction:column; align-items:center;
+    line-height:1.05; font-weight:700; pointer-events:none;
+  }
+  .corner.tl{ top:4px; left:5px; }
+  .corner.br{ bottom:4px; right:5px; transform:rotate(180deg); }
+  .corner .rank{
+    font-size:clamp(11px, 3.4vw, 22px); font-size:4.3cqw;
+  }
+  .corner .rank.ten{ font-size:3.4cqw; }
+  .corner .suit{ font-size:clamp(9px, 2.6vw, 16px); font-size:3cqw; }
+  .pip{
+    position:absolute; inset:0; display:grid; place-items:center;
+    font-size:clamp(26px, 9vw, 56px); font-size:9.5cqw; pointer-events:none;
+    opacity:.92;
+  }
+  .card.back, .card.face-down{
+    background:linear-gradient(135deg, #2563eb, #1e3a8a);
+    border:1px solid #93c5fd;
+  }
+  .card.back::after, .card.face-down::after{
+    content:""; position:absolute; inset:7px;
+    border:2px solid var(--gold); border-radius:6px;
+    background:
+      repeating-linear-gradient(45deg, rgba(245,197,66,.16) 0 6px, transparent 6px 12px);
+  }
+  .back-emblem{
+    position:absolute; inset:0; display:grid; place-items:center;
+    color:var(--gold); font-size:clamp(18px, 6vw, 34px); font-size:6.5cqw;
+    text-shadow:0 1px 3px rgba(0,0,0,.6);
+  }
+  .card.selected{
+    outline:3px solid var(--gold); outline-offset:1px;
+    box-shadow:0 0 14px rgba(245,197,66,.8);
+    z-index:3;
+  }
+  .card.hint{
+    outline:3px solid #4ade80; outline-offset:1px;
+    animation:pulse 1s ease-in-out infinite;
+  }
+  @keyframes pulse{
+    0%,100%{ box-shadow:0 0 0 0 rgba(74,222,128,.0); }
+    50%{ box-shadow:0 0 14px 3px rgba(74,222,128,.85); }
+  }
+  .pile.hint-target{ outline:3px solid #4ade80; outline-offset:2px; border-radius:8px; }
+
+  /* Waste fan */
+  .card.in-waste{
+    position:absolute; top:0; height:100%; aspect-ratio:auto;
+  }
+
+  .slot{
+    aspect-ratio:5/7; border:2px dashed rgba(255,255,255,.4); border-radius:8px;
+    display:grid; place-items:center;
+    color:rgba(255,255,255,.55); font-weight:700;
+    font-size:clamp(18px, 6vw, 30px); font-size:7cqw;
+    background:rgba(0,0,0,.18);
+  }
+  .slot.suit{ font-size:clamp(20px, 7vw, 34px); font-size:7.5cqw; }
+  .stock-count{
+    position:absolute; top:-7px; right:-7px; z-index:4;
+    background:var(--gold); color:#221a00; border-radius:999px;
+    font-size:11px; font-weight:700; padding:2px 7px;
+    box-shadow:0 1px 4px rgba(0,0,0,.4); pointer-events:none;
+  }
+
+  .drag-ghost{
+    position:fixed; z-index:999; pointer-events:none;
+    filter:drop-shadow(0 10px 16px rgba(0,0,0,.5));
+  }
+  .drag-ghost .card{ cursor:grabbing; opacity:.96; }
+
+  /* ---------- Win overlay ---------- */
+  .overlay{
+    position:fixed; inset:0; background:rgba(0,0,0,.62);
+    display:none; place-items:center; z-index:1000; padding:16px;
+  }
+  .overlay.show{ display:grid; }
+  .modal{
+    background:#fff; color:#222; border-radius:16px; padding:26px 24px;
+    text-align:center; max-width:330px; width:100%;
+    box-shadow:0 12px 40px rgba(0,0,0,.5);
+  }
+  .modal h2{ margin:0 0 8px; color:#0b5d33; }
+  .modal p{ margin:6px 0; }
+  .modal .btn{ margin-top:14px; background:var(--gold); color:#221a00;
+    border-color:var(--gold); font-weight:700; }
+
+  .howto{ margin-top:14px; font-size:13px; color:rgba(255,255,255,.75); text-align:center; }
+
+  @media (max-width:430px){
+    :root{ --gap:6px; }
+    .btn, .segmented button{ padding:8px 12px; font-size:14px; }
+    .chip{ font-size:12px; padding:5px 9px; }
+    .card{ border-radius:6px; }
+  }
+</style>
 </head>
 <body>
-<header>
-  <h1>♠ Klondike Solitaire ♥</h1>
-  <div class="controls">
-    <button id="newGameBtn">New Game</button>
-    <button id="resetBtn">Reset</button>
-    <button id="undoBtn">Undo</button>
-    <button id="drawBtn">Draw 1</button>
-    <button id="autoBtn" class="hidden">Auto</button>
-    <div class="stats">
-      <span>Time <b id="time">0:00</b></span>
-      <span>Moves <b id="moves">0</b></span>
-      <span>Score <b id="score">0</b></span>
+<div class="app">
+  <header>
+    <h1><span class="suit">♠</span> Klondike <span class="suit">♠</span></h1>
+    <div class="chips">
+      <span class="chip">Score <strong id="score">0</strong></span>
+      <span class="chip">Time <strong id="time">0:00</strong></span>
+      <span class="chip">Moves <strong id="moves">0</strong></span>
+      <span class="chip" id="bestChip" hidden>Best <strong id="best">0</strong></span>
     </div>
-  </div>
-</header>
+  </header>
 
-<main>
-  <div id="topRow">
-    <div class="pile stock" data-pile="stock"><span class="ghost">↺</span></div>
-    <div class="pile" data-pile="waste"><span class="ghost"></span></div>
-    <div class="spacer"></div>
-    <div class="pile" data-pile="f0"><span class="ghost">A</span></div>
-    <div class="pile" data-pile="f1"><span class="ghost">A</span></div>
-    <div class="pile" data-pile="f2"><span class="ghost">A</span></div>
-    <div class="pile" data-pile="f3"><span class="ghost">A</span></div>
+  <div class="controls">
+    <div class="segmented" role="group" aria-label="Draw mode">
+      <button id="draw1" class="active">Draw 1</button>
+      <button id="draw3">Draw 3</button>
+    </div>
+    <button class="btn" id="restartBtn">🔄 Restart</button>
+    <button class="btn" id="undoBtn">↩ Undo</button>
+    <button class="btn" id="hintBtn">💡 Hint</button>
+    <button class="btn" id="autoBtn">🏁 Auto</button>
+    <button class="btn" id="soundBtn">🔊 Sound</button>
+    <button class="btn primary" id="newBtn">＋ New Game</button>
+    <button class="btn" id="installBtn" hidden>📲 Install</button>
   </div>
-  <div id="tableau">
-    <div class="pile t" data-pile="t0"></div>
-    <div class="pile t" data-pile="t1"></div>
-    <div class="pile t" data-pile="t2"></div>
-    <div class="pile t" data-pile="t3"></div>
-    <div class="pile t" data-pile="t4"></div>
-    <div class="pile t" data-pile="t5"></div>
-    <div class="pile t" data-pile="t6"></div>
-  </div>
-  <p class="hint hidden">Drag cards to move · tap a card to send it to a foundation or stack it · tap the stock to draw</p>
-</main>
+  <p class="status" id="status">Tap the stock to draw a card.</p>
 
-<div id="dragLayer"></div>
+  <main class="board" id="board">
+    <div class="top-row" id="topRow"></div>
+    <div class="tableau-row" id="tableauRow"></div>
+  </main>
 
-<div id="overlay" class="hidden">
-  <div class="winbox">
+  <p class="howto">Drag a card, or tap it then tap a destination. Double-tap a card to send it to a foundation, or to the first valid tableau pile. Build the tableau in alternating colours, foundations up by suit from Ace to King.</p>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="modal">
     <h2>🎉 You Win!</h2>
     <p id="winStats"></p>
-    <button id="playAgain">Play Again</button>
+    <button class="btn" id="playAgainBtn">Play Again</button>
   </div>
 </div>
 
-<div id="confirmOverlay" class="hidden">
-  <div class="winbox">
-    <h2 id="confirmMsg"></h2>
-    <div class="confirmBtns">
-      <button id="confirmYes">Yes</button>
-      <button id="confirmNo" class="secondary">Cancel</button>
-    </div>
-  </div>
-</div>
+<noscript><p style="text-align:center">Please enable JavaScript to play.</p></noscript>
 
-<script src="game.js"></script>
 <script>
-  // Register the service worker (PWA / offline play)
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW register failed:', err));
-    });
+(function(){
+  "use strict";
+
+  /* ================= Data ================= */
+  const SUITS = [
+    { symbol:'♠', color:'black' },
+    { symbol:'♥', color:'red'   },
+    { symbol:'♦', color:'red'   },
+    { symbol:'♣', color:'black' }
+  ];
+  const RANKS = ['','A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+  const $ = id => document.getElementById(id);
+
+  /* ================= State ================= */
+  let state = null;          // { stock, waste, foundations[4], tableau[7] }
+  let history = [];
+  let selected = null;       // { type, index, cardIndex }
+  let hintInfo = null;
+  let hintTimer = null;
+  let drawCount = 1;
+  let soundOn = true;
+  let audioCtx = null;
+  let started = false, finished = false;
+  let startTs = 0, finalElapsed = 0;
+  let timerId = null;
+
+  /* ================= Deck / deal ================= */
+  function newDeck(){
+    const deck = [];
+    for (const s of SUITS)
+      for (let r = 1; r <= 13; r++)
+        deck.push({ id: s.symbol + r, suit: s.symbol, rank: r, color: s.color, faceUp: false });
+    for (let i = deck.length - 1; i > 0; i--){
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return deck;
   }
+
+  function newGame(){
+    const deck = newDeck();
+    state = { stock: [], waste: [], foundations: [[],[],[],[]], tableau: [[],[],[],[],[],[],[]], score: 0, moves: 0 };
+    for (let p = 0; p < 7; p++){
+      for (let k = 0; k <= p; k++){
+        const card = deck.pop();
+        card.faceUp = (k === p);
+        state.tableau[p].push(card);
+      }
+    }
+    state.stock = deck; // remaining cards, face down
+    history = [];
+    selected = null;
+    hintInfo = null;
+    started = false; finished = false; finalElapsed = 0;
+    stopTimer();
+    $('overlay').classList.remove('show');
+    setStatus('New game dealt. Tap the stock to draw a card.');
+    render();
+  }
+
+  // Restart: re-deal a fresh shuffled deck, keeping score / timer / moves / draw mode.
+  function restart(){
+    const keep = { score: state.score, moves: state.moves, started, startTs, finalElapsed };
+    newGame();
+    state.score = keep.score;
+    state.moves = keep.moves;
+    started = keep.started;
+    startTs = keep.startTs;
+    finalElapsed = keep.finalElapsed;
+    if (started) timerId = setInterval(updateTime, 500);
+    setStatus('Deal restarted. Tap the stock to draw a card.');
+    render();
+  }
+
+  /* ================= Helpers ================= */
+  function getPile(type, index){
+    if (type === 'stock') return state.stock;
+    if (type === 'waste') return state.waste;
+    if (type === 'foundation') return state.foundations[index];
+    return state.tableau[index];
+  }
+  function snapshot(){
+    return JSON.parse(JSON.stringify({
+      stock: state.stock, waste: state.waste,
+      foundations: state.foundations, tableau: state.tableau,
+      score: state.score, moves: state.moves
+    }));
+  }
+  function pushHistory(){ history.push(snapshot()); }
+  function isMovable(info){
+    if (!info || info.cardIndex == null) return false;
+    const pile = getPile(info.type, info.index);
+    const card = pile[info.cardIndex];
+    if (!card || !card.faceUp) return false;
+    if (info.type === 'tableau') return true;
+    return info.cardIndex === pile.length - 1; // waste / foundation: top only
+  }
+  function canPlaceOnTableau(card, pile){
+    if (pile.length === 0) return card.rank === 13; // King only
+    const top = pile[pile.length - 1];
+    return top.faceUp && top.color !== card.color && top.rank === card.rank + 1;
+  }
+  function canPlaceOnFoundation(card, pile){
+    if (pile.length === 0) return card.rank === 1; // Ace
+    const top = pile[pile.length - 1];
+    return top.suit === card.suit && top.rank === card.rank - 1;
+  }
+  function startTimer(){
+    if (!started){ started = true; startTs = Date.now(); timerId = setInterval(updateTime, 500); }
+  }
+  function stopTimer(){ if (timerId){ clearInterval(timerId); timerId = null; } }
+  function updateTime(){
+    if (!started) return;
+    const el = finished ? finalElapsed : Date.now() - startTs;
+    const m = Math.floor(el / 60000), s = Math.floor(el / 1000) % 60;
+    $('time').textContent = m + ':' + String(s).padStart(2, '0');
+  }
+  function setStatus(msg){ $('status').textContent = msg; }
+
+  function playTone(freq, dur){
+    if (!soundOn) return;
+    try{
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const t = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.type = 'sine'; osc.frequency.value = freq || 520;
+      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + (dur || 0.08));
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(t); osc.stop(t + (dur || 0.08));
+    }catch(e){ /* audio unavailable */ }
+  }
+
+  /* ================= Core actions ================= */
+  function tryMove(src, dest, useHistory){
+    const srcPile = getPile(src.type, src.index);
+    const destPile = getPile(dest.type, dest.index);
+    if (srcPile === destPile) return false;
+    const cards = srcPile.slice(src.cardIndex);
+    if (cards.length === 0 || !cards[0].faceUp) return false;
+    if (dest.type === 'foundation' && cards.length !== 1) return false;
+    if (dest.type === 'tableau' && !canPlaceOnTableau(cards[0], destPile)) return false;
+    if (dest.type === 'foundation' && !canPlaceOnFoundation(cards[0], destPile)) return false;
+    if (dest.type !== 'tableau' && dest.type !== 'foundation') return false;
+
+    if (useHistory !== false) pushHistory();
+    srcPile.splice(src.cardIndex, cards.length);
+    cards.forEach(c => c.faceUp = true);
+    destPile.push(...cards);
+
+    // Score
+    let pts = 0;
+    if (src.type === 'waste' && dest.type === 'tableau') pts = 5;
+    else if (src.type === 'waste' && dest.type === 'foundation') pts = 10;
+    else if (src.type === 'tableau' && dest.type === 'foundation') pts = 10;
+    else if (src.type === 'foundation' && dest.type === 'tableau') pts = -15;
+    state.score += pts;
+    state.moves++;
+    startTimer();
+
+    // Flip exposed tableau card
+    if (src.type === 'tableau' && srcPile.length && !srcPile[srcPile.length - 1].faceUp){
+      srcPile[srcPile.length - 1].faceUp = true;
+      state.score += 5;
+      setStatus('A card was flipped face up. ' + (pts ? ('+' + pts + ' points.') : ''));
+    } else if (pts > 0) setStatus('Good move! +' + pts + ' points.');
+    else if (pts < 0) setStatus('Moved back to the tableau. ' + pts + ' points.');
+    else setStatus('Moved.');
+
+    playTone(520, 0.07);
+    checkWin();
+    return true;
+  }
+
+  function drawFromStock(){
+    if (state.stock.length === 0){
+      if (state.waste.length){
+        pushHistory();
+        state.stock = state.waste.slice().reverse().map(c => ({ ...c, faceUp: false }));
+        state.waste = [];
+        state.score -= 20;
+        state.moves++;
+        startTimer();
+        setStatus('Stock recycled. -20 points.');
+        playTone(300, 0.09);
+        render();
+      } else {
+        setStatus('The stock is empty.');
+      }
+      return;
+    }
+    pushHistory();
+    const n = Math.min(drawCount, state.stock.length);
+    for (let i = 0; i < n; i++){
+      const c = state.stock.pop();
+      c.faceUp = true;
+      state.waste.push(c);
+    }
+    state.moves++;
+    startTimer();
+    playTone(440, 0.06);
+    render();
+  }
+
+  function undo(){
+    if (!history.length){ setStatus('Nothing to undo.'); return; }
+    const prev = history.pop();
+    state.stock = prev.stock; state.waste = prev.waste;
+    state.foundations = prev.foundations; state.tableau = prev.tableau;
+    state.score = prev.score; state.moves = prev.moves;
+    selected = null; hintInfo = null;
+    finished = false;
+    $('overlay').classList.remove('show');
+    setStatus('Undone.');
+    render();
+  }
+
+  function canAutoFinish(){
+    return state.stock.length === 0 &&
+      state.tableau.every(pile => pile.every(c => c.faceUp));
+  }
+
+  function autoFinish(){
+    if (!canAutoFinish()){ setStatus('Auto finish is available once the stock is empty and every tableau card is face up.'); return; }
+    pushHistory();
+    let moved = true, count = 0;
+    while (moved){
+      moved = false;
+      const next = findFoundationMove();
+      if (next){ tryMove(next.src, next.dest, false); moved = true; count++; }
+    }
+    if (count) setStatus('Auto finish moved ' + count + ' card' + (count > 1 ? 's' : '') + ' to the foundations.');
+    else setStatus('No cards can go straight to the foundations yet.');
+    render();
+  }
+
+  function findFoundationMove(){
+    // waste -> foundation
+    if (state.waste.length){
+      const top = state.waste[state.waste.length - 1];
+      for (let f = 0; f < 4; f++)
+        if (canPlaceOnFoundation(top, state.foundations[f]))
+          return { src: { type:'waste', index:0, cardIndex: state.waste.length - 1 }, dest: { type:'foundation', index:f } };
+    }
+    for (let p = 0; p < 7; p++){
+      const pile = state.tableau[p];
+      if (!pile.length) continue;
+      const top = pile[pile.length - 1];
+      if (!top.faceUp) continue;
+      for (let f = 0; f < 4; f++)
+        if (canPlaceOnFoundation(top, state.foundations[f]))
+          return { src: { type:'tableau', index:p, cardIndex: pile.length - 1 }, dest: { type:'foundation', index:f } };
+    }
+    return null;
+  }
+
+  function findHint(){
+    // 1. waste -> foundation / tableau
+    if (state.waste.length){
+      const top = state.waste[state.waste.length - 1];
+      const src = { type:'waste', index:0, cardIndex: state.waste.length - 1 };
+      for (let f = 0; f < 4; f++)
+        if (canPlaceOnFoundation(top, state.foundations[f])) return { src, dest:{ type:'foundation', index:f }, msg: RANKS[top.rank] + top.suit + ' can go to a foundation.' };
+      for (let p = 0; p < 7; p++)
+        if (canPlaceOnTableau(top, state.tableau[p])) return { src, dest:{ type:'tableau', index:p }, msg: RANKS[top.rank] + top.suit + ' can go to tableau pile ' + (p + 1) + '.' };
+    }
+    // 2. tableau -> foundation (top card only)
+    for (let p = 0; p < 7; p++){
+      const pile = state.tableau[p];
+      if (!pile.length) continue;
+      const card = pile[pile.length - 1];
+      if (!card.faceUp) continue;
+      for (let f = 0; f < 4; f++)
+        if (canPlaceOnFoundation(card, state.foundations[f]))
+          return { src:{ type:'tableau', index:p, cardIndex: pile.length - 1 }, dest:{ type:'foundation', index:f }, msg: RANKS[card.rank] + card.suit + ' can go to a foundation.' };
+    }
+    for (let p = 0; p < 7; p++){
+      const pile = state.tableau[p];
+      for (let i = 0; i < pile.length; i++){
+        const card = pile[i];
+        if (!card.faceUp) continue;
+        for (let q = 0; q < 7; q++){
+          if (q === p) continue;
+          if (canPlaceOnTableau(card, state.tableau[q]))
+            return { src:{ type:'tableau', index:p, cardIndex:i }, dest:{ type:'tableau', index:q }, msg: RANKS[card.rank] + card.suit + ' can go to tableau pile ' + (q + 1) + '.' };
+        }
+      }
+    }
+    // 3. foundation -> tableau
+    for (let f = 0; f < 4; f++){
+      const pile = state.foundations[f];
+      if (!pile.length) continue;
+      const top = pile[pile.length - 1];
+      for (let p = 0; p < 7; p++)
+        if (canPlaceOnTableau(top, state.tableau[p]))
+          return { src:{ type:'foundation', index:f, cardIndex: pile.length - 1 }, dest:{ type:'tableau', index:p }, msg: RANKS[top.rank] + top.suit + ' can go back to tableau pile ' + (p + 1) + '.' };
+    }
+    return null;
+  }
+
+  function showHint(){
+    const h = findHint();
+    if (!h){
+      setStatus(state.stock.length || state.waste.length
+        ? 'No moves right now — draw from the stock.'
+        : 'No moves left. Try Undo or a New Game.');
+      return;
+    }
+    hintInfo = h;
+    setStatus(h.msg);
+    render();
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => { hintInfo = null; render(); }, 1800);
+  }
+
+  function checkWin(){
+    if (state.foundations.every(p => p.length === 13) && !finished){
+      finished = true;
+      finalElapsed = started ? Date.now() - startTs : 0;
+      stopTimer(); updateTime();
+      let best = 0;
+      try{ best = +(localStorage.getItem('klondike-best') || 0); }catch(e){}
+      if (state.score > best){
+        best = state.score;
+        try{ localStorage.setItem('klondike-best', String(best)); }catch(e){}
+      }
+      $('winStats').textContent = 'Score: ' + state.score + ' · Time: ' + $('time').textContent + ' · Moves: ' + state.moves;
+      $('overlay').classList.add('show');
+      render();
+    }
+  }
+
+  /* ================= Rendering ================= */
+  function cardHTML(card, type, index, cardIndex){
+    const isSel = selected && selected.type === type && selected.index === index &&
+      (type === 'tableau' ? cardIndex >= selected.cardIndex : cardIndex === selected.cardIndex);
+    const isHint = hintInfo && hintInfo.src.type === type && hintInfo.src.index === index &&
+      cardIndex === hintInfo.src.cardIndex;
+    const cls = ['card', card.color];
+    if (card.faceUp) cls.push('face-up');
+    else cls.push('back', 'face-down');
+    if (isSel) cls.push('selected');
+    if (isHint) cls.push('hint');
+    const label = RANKS[card.rank] + ' of ' + card.suit;
+    if (!card.faceUp)
+      return '<div class="' + cls.join(' ') + '" data-card-index="' + cardIndex + '" role="button" aria-label="Face-down card">' +
+             '<div class="back-emblem">◆</div></div>';
+    return '<div class="' + cls.join(' ') + '" data-card-index="' + cardIndex + '" role="button" aria-label="' + label + '">' +
+      '<div class="corner tl"><span class="rank' + (card.rank === 10 ? ' ten' : '') + '">' + RANKS[card.rank] + '</span>' +
+      '<span class="suit">' + card.suit + '</span></div>' +
+      '<div class="pip">' + card.suit + '</div>' +
+      '<div class="corner br"><span class="rank' + (card.rank === 10 ? ' ten' : '') + '">' + RANKS[card.rank] + '</span>' +
+      '<span class="suit">' + card.suit + '</span></div></div>';
+  }
+
+  function pileHTML(type, index){
+    const hintDest = hintInfo && hintInfo.dest.type === type && hintInfo.dest.index === index;
+    const cls = 'pile' + (hintDest ? ' hint-target' : '');
+    let inner = '';
+    if (type === 'stock'){
+      if (state.stock.length){
+        inner = '<div class="card back" data-card-index="0"><div class="back-emblem">◆</div></div>' +
+          (state.stock.length > 1 ? '<span class="stock-count">' + state.stock.length + '</span>' : '');
+      } else if (state.waste.length){
+        inner = '<div class="slot" data-card-index="-1">↻</div>';
+      } else {
+        inner = '<div class="slot" data-card-index="-1"></div>';
+      }
+    } else if (type === 'waste'){
+      if (state.waste.length){
+        const show = drawCount === 3 ? Math.min(3, state.waste.length) : 1;
+        const start = state.waste.length - show;
+        for (let i = start; i < state.waste.length; i++){
+          const offset = (i - start) * 8;
+          const html = cardHTML(state.waste[i], 'waste', 0, i);
+          inner += html.replace('class="card', 'style="left:' + offset + 'px;width:calc(100% - ' + offset + 'px);" class="card in-waste');
+        }
+      } else {
+        inner = '<div class="slot" data-card-index="-1"></div>';
+      }
+    } else if (type === 'foundation'){
+      const pile = state.foundations[index];
+      if (pile.length) inner = cardHTML(pile[pile.length - 1], 'foundation', index, pile.length - 1);
+      else inner = '<div class="slot suit">' + SUITS[index].symbol + '</div>';
+    } else { // tableau
+      const pile = state.tableau[index];
+      if (!pile.length){
+        inner = '<div class="slot" data-card-index="-1">K</div>';
+      } else {
+        pile.forEach((card, i) => {
+          let html = cardHTML(card, 'tableau', index, i);
+          if (i > 0){
+            const prev = pile[i - 1];
+            const margin = prev.faceUp ? '-84%' : '-112%';
+            html = html.replace('class="card', 'style="margin-top:' + margin + ';" class="card');
+          }
+          inner += html;
+        });
+      }
+    }
+    return '<div class="' + cls + '" data-pile-type="' + type + '" data-pile-index="' + index + '">' + inner + '</div>';
+  }
+
+  function render(){
+    let top = '';
+    top += pileHTML('stock', 0);
+    top += pileHTML('waste', 0);
+    top += '<div class="pile spacer"></div>';
+    for (let f = 0; f < 4; f++) top += pileHTML('foundation', f);
+    $('topRow').innerHTML = top;
+
+    let tab = '';
+    for (let p = 0; p < 7; p++) tab += pileHTML('tableau', p);
+    $('tableauRow').innerHTML = tab;
+
+    $('score').textContent = state.score;
+    $('moves').textContent = state.moves;
+    $('draw1').classList.toggle('active', drawCount === 1);
+    $('draw3').classList.toggle('active', drawCount === 3);
+    $('autoBtn').disabled = !canAutoFinish();
+    $('undoBtn').disabled = !history.length;
+    let best = 0;
+    try{ best = +(localStorage.getItem('klondike-best') || 0); }catch(e){}
+    if (best > 0){ $('bestChip').hidden = false; $('best').textContent = best; }
+    updateTime();
+  }
+
+  /* ================= Pointer interaction ================= */
+  let dragStart = null;
+  let lastTap = { key: '', time: 0 };
+
+  function infoFromEvent(e){
+    const pileEl = e.target.closest('.pile');
+    if (!pileEl) return null;
+    const cardEl = e.target.closest('.card');
+    return {
+      type: pileEl.dataset.pileType,
+      index: +pileEl.dataset.pileIndex,
+      cardIndex: cardEl ? +cardEl.dataset.cardIndex : null,
+      el: cardEl
+    };
+  }
+
+  function startDrag(e, info){
+    const srcPile = getPile(info.type, info.index);
+    const rect = info.el.getBoundingClientRect();
+    const ghost = document.createElement('div');
+    ghost.className = 'drag-ghost';
+    ghost.style.width = rect.width + 'px';
+    const cards = srcPile.slice(info.cardIndex);
+    let inner = '';
+    cards.forEach((c, i) => {
+      let html = cardHTML(c, info.type, info.index, info.cardIndex + i);
+      if (i > 0){
+        const prev = cards[i - 1];
+        html = html.replace('class="card', 'style="margin-top:' + (prev.faceUp ? '-84%' : '-112%') + ';" class="card');
+      }
+      inner += html;
+    });
+    ghost.innerHTML = inner;
+    document.body.appendChild(ghost);
+    dragStart.dragging = true;
+    dragStart.ghost = ghost;
+    dragStart.offsetX = e.clientX - rect.left;
+    dragStart.offsetY = e.clientY - rect.top;
+    moveGhost(e);
+    selected = { type: info.type, index: info.index, cardIndex: info.cardIndex };
+    render();
+  }
+  function moveGhost(e){
+    if (dragStart && dragStart.ghost){
+      dragStart.ghost.style.left = (e.clientX - dragStart.offsetX) + 'px';
+      dragStart.ghost.style.top = (e.clientY - dragStart.offsetY) + 'px';
+    }
+  }
+  function endDrag(){
+    if (dragStart && dragStart.ghost) dragStart.ghost.remove();
+    dragStart = null;
+  }
+
+  function handleDrop(e){
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const pileEl = el && el.closest ? el.closest('.pile') : null;
+    const src = dragStart.info;
+    selected = null;
+    if (pileEl && (pileEl.dataset.pileType === 'tableau' || pileEl.dataset.pileType === 'foundation') &&
+        !(pileEl.dataset.pileType === src.type && +pileEl.dataset.pileIndex === src.index)){
+      tryMove(src, { type: pileEl.dataset.pileType, index: +pileEl.dataset.pileIndex }, true);
+    } else {
+      setStatus('Card returned.');
+    }
+    endDrag();
+    render();
+  }
+
+  // Double-tap: foundation first (top card only), then the first valid tableau pile.
+  function doubleTapMove(info){
+    if (!info || info.cardIndex == null) return false;
+    const srcPile = getPile(info.type, info.index);
+    const card = srcPile[info.cardIndex];
+    if (!card || !card.faceUp) return false;
+    // 1. Foundation — check the tapped card itself, before any tableau pile.
+    if (info.cardIndex === srcPile.length - 1){
+      for (let f = 0; f < 4; f++){
+        if (canPlaceOnFoundation(card, state.foundations[f])){
+          selected = null;
+          return tryMove({ type: info.type, index: info.index, cardIndex: info.cardIndex }, { type: 'foundation', index: f }, true);
+        }
+      }
+    }
+    // 2. First valid tableau pile (sequences move together).
+    const cards = srcPile.slice(info.cardIndex);
+    if (cards.length && cards[0].faceUp){
+      for (let p = 0; p < 7; p++){
+        if (info.type === 'tableau' && p === info.index) continue;
+        if (canPlaceOnTableau(cards[0], state.tableau[p])){
+          selected = null;
+          return tryMove({ type: info.type, index: info.index, cardIndex: info.cardIndex }, { type: 'tableau', index: p }, true);
+        }
+      }
+    }
+    return false;
+  }
+
+  function handleTap(info){
+    if (!info) return;
+    if (info.type === 'stock'){ drawFromStock(); return; }
+
+    // Double-tap a card: foundation first, then tableau.
+    const key = info.type + ':' + info.index + ':' + info.cardIndex;
+    const now = Date.now();
+    if (key === lastTap.key && now - lastTap.time < 400 && info.cardIndex != null && isMovable(info)){
+      if (!doubleTapMove(info)) setStatus('No valid move for that card.');
+      lastTap = { key: '', time: 0 };
+      render();
+      return;
+    }
+    lastTap = { key, time: now };
+
+    if (selected){
+      if (info.cardIndex != null && selected.type === info.type &&
+          selected.index === info.index && selected.cardIndex === info.cardIndex){
+        // Second tap on an already-selected card: foundation first, else tableau, else deselect.
+        if (!doubleTapMove(info)) selected = null;
+        render();
+        return;
+      }
+      if (info.type === 'tableau' || info.type === 'foundation'){
+        const ok = tryMove(selected, { type: info.type, index: info.index }, true);
+        if (ok){ selected = null; render(); return; }
+        if (info.cardIndex != null && isMovable(info)){
+          selected = { type: info.type, index: info.index, cardIndex: info.cardIndex };
+        }
+        render();
+        return;
+      }
+      selected = null; render(); return;
+    }
+    if (info.cardIndex != null && isMovable(info)){
+      selected = { type: info.type, index: info.index, cardIndex: info.cardIndex };
+      playTone(380, 0.05);
+      render();
+    }
+  }
+
+  $('board').addEventListener('pointerdown', e => {
+    const info = infoFromEvent(e);
+    if (!info) return;
+    dragStart = { x: e.clientX, y: e.clientY, info, dragging: false, ghost: null };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!dragStart) return;
+    if (!dragStart.dragging){
+      if (Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y) > 9 &&
+          dragStart.info.cardIndex != null && isMovable(dragStart.info)){
+        startDrag(e, dragStart.info);
+      }
+    } else moveGhost(e);
+  });
+  window.addEventListener('pointerup', e => {
+    if (!dragStart) return;
+    const info = dragStart.info;
+    if (dragStart.dragging) handleDrop(e);
+    else { const d = dragStart; dragStart = null; handleTap(info); }
+  });
+  window.addEventListener('pointercancel', () => { endDrag(); });
+
+  /* ================= Controls ================= */
+  $('draw1').addEventListener('click', () => { drawCount = 1; setStatus('Draw 1 selected.'); render(); });
+  $('draw3').addEventListener('click', () => { drawCount = 3; setStatus('Draw 3 selected.'); render(); });
+  $('undoBtn').addEventListener('click', undo);
+  $('hintBtn').addEventListener('click', showHint);
+  $('autoBtn').addEventListener('click', autoFinish);
+  $('newBtn').addEventListener('click', newGame);
+  $('restartBtn').addEventListener('click', restart);
+  $('playAgainBtn').addEventListener('click', newGame);
+  $('soundBtn').addEventListener('click', () => {
+    soundOn = !soundOn;
+    $('soundBtn').textContent = soundOn ? '🔊 Sound' : '🔇 Muted';
+    if (soundOn) playTone(520, 0.06);
+  });
+
+  /* ---------- PWA: service worker + install prompt ---------- */
+  let deferredPrompt = null;
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
+  const installBtn = $('installBtn');
+  if (!isStandalone){
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.hidden = false;
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredPrompt = null;
+      installBtn.hidden = true;
+      setStatus('Installed — Klondike now lives on your home screen.');
+    });
+    installBtn.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      if (choice.outcome === 'accepted') setStatus('Installed — Klondike now lives on your home screen.');
+      deferredPrompt = null;
+      installBtn.hidden = true;
+    });
+    if ('serviceWorker' in navigator){
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode unavailable */ });
+      });
+    }
+  }
+
+  newGame();
+})();
 </script>
 </body>
 </html>
