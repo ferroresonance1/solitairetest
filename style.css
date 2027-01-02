@@ -1,284 +1,374 @@
 :root {
-  --gap: 4px;
-  /* Card width: fit 7 columns in the viewport width with side margins,
-     capped so it never gets absurdly large on desktop. */
-  --cw: min(12.2vw, 88px);
-  --ch: calc(var(--cw) * 1.4);
-  --radius: calc(var(--cw) * 0.09);
+  --felt: #166534;
+  --felt-dark: #14532d;
+  --ink: #111827;
+  --red: #b91c1c;
+  --gold: #f59e0b;
+  --card-radius: 6px;
+  --peek: 30px; /* vertical reveal of overlapped tableau cards */
+  --gap: 6px;
 }
 
 * { box-sizing: border-box; }
 
 html, body {
-  overscroll-behavior: none;        /* no rubber-banding while dragging */
+  margin: 0;
+  padding: 0;
+  overscroll-behavior-y: contain;
 }
 
 body {
-  margin: 0;
-  min-height: 100vh;
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-  background: radial-gradient(ellipse at 50% 30%, #2e7d32 0%, #1b5e20 70%, #14471a 100%);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: radial-gradient(120% 90% at 50% 0%, #1d8a4a 0%, var(--felt) 55%, var(--felt-dark) 100%);
   color: #fff;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;      /* no long-press context menu on cards */
-  touch-action: manipulation;       /* kill double-tap zoom, keep scrolling */
+  min-height: 100vh;
+  -webkit-tap-highlight-color: transparent;
 }
 
-header {
+.app {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: max(10px, env(safe-area-inset-top)) 10px max(16px, env(safe-area-inset-bottom));
+}
+
+.topbar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px;
-  background: rgba(0, 0, 0, 0.3);
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
-header h1 {
-  font-size: clamp(15px, 4.5vw, 24px);
+.topbar h1 {
   margin: 0;
-  letter-spacing: 1px;
+  font-size: clamp(22px, 6vw, 32px);
+  letter-spacing: 0.02em;
 }
 
+.stats {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.stats > div { text-align: right; }
+.stats dt { opacity: 0.85; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+.stats dd { margin: 2px 0 0; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Controls */
 .controls {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  align-items: center;
+  margin: 12px 0 8px;
+  align-items: stretch;
 }
 
-button {
-  font: inherit;
-  /* >= 40px tall: comfortable tap target on phones */
-  padding: 9px 13px;
-  min-height: 40px;
-  border: none;
-  border-radius: 6px;
-  background: #ffd54f;
-  color: #33301a;
+.controls button,
+.draw-group {
+  min-height: 44px;
+  font-size: 15px;
   font-weight: 600;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
   cursor: pointer;
-  box-shadow: 0 2px 4px rgba(0,0,0,.35);
+  padding: 10px 14px;
   touch-action: manipulation;
 }
-button:hover { filter: brightness(1.08); }
-button:active { transform: translateY(1px); }
-button:disabled { opacity: 0.6; cursor: default; }
 
-#autoBtn { background: #81c784; color: #123a17; }
-.hidden { display: none !important; }
+.controls button:active { transform: scale(0.97); }
+.controls button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.controls button:disabled { opacity: 0.45; cursor: default; }
 
-.stats {
-  display: flex;
-  gap: 12px;
-  font-size: 13px;
-  color: #dcedc8;
+.draw-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: rgba(0, 0, 0, 0.25);
 }
-.stats b { color: #fff; }
 
-#topRow, #tableau {
+.draw-label { padding: 0 4px; font-size: 13px; opacity: 0.9; }
+.draw-group button {
+  min-width: 44px;
+  min-height: 36px;
+  border: none;
+  background: transparent;
+  padding: 6px 12px;
+}
+.draw-group button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--felt-dark);
+}
+.draw-group button[aria-pressed="false"] { background: transparent; color: #fff; }
+
+#soundBtn[aria-pressed="true"] {
+  background: var(--gold);
+  color: #111827;
+  border-color: var(--gold);
+}
+#soundBtn[aria-pressed="false"] { opacity: 0.75; }
+
+/* Board: 7 columns (stock, waste, spacer, 4 foundations / 7 tableau piles) */
+.board {
   display: grid;
-  grid-template-columns: repeat(7, var(--cw));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: var(--gap);
-  justify-content: center;
-  padding: 12px 4px 4px;
+  align-items: start;
 }
-#tableau { padding-top: 14px; }
 
-.spacer { width: var(--cw); }
+.slot, .pile {
+  position: relative;
+  min-width: 0;
+}
+
+.slot {
+  aspect-ratio: 5 / 7;
+}
 
 .pile {
-  position: relative;
-  width: var(--cw);
-  min-height: var(--ch);
-  border-radius: var(--radius);
-}
-
-.pile.stock, .pile[data-pile^="f"] { height: var(--ch); }
-#tableau .pile { min-height: var(--ch); }
-
-.pile:not(:has(.card)) {
-  border: 2px dashed rgba(255, 255, 255, 0.3);
-}
-
-.ghost {
-  position: absolute;
-  inset: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: calc(var(--cw) * 0.5);
-  color: rgba(255, 255, 255, 0.22);
-  pointer-events: none;
+  flex-direction: column;
+  align-items: stretch;
 }
 
-.pile.dropok {
-  outline: 3px solid #ffd54f;
-  outline-offset: 3px;
-  border-radius: var(--radius);
-}
-
+/* Cards */
 .card {
   position: relative;
-  width: var(--cw);
-  height: var(--ch);
-  background: #fdfdf8;
-  border-radius: var(--radius);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
-  color: #16161a;
+  width: 100%;
+  /* Art is sized in cqw (1% of this card's width) so it always fits the
+     card, whatever the viewport — a vw-based pip overflows small cards. */
+  container-type: inline-size;
+  aspect-ratio: 5 / 7;
+  border-radius: var(--card-radius);
+  background: linear-gradient(160deg, #ffffff 0%, #fafafa 70%, #f0f0f0 100%);
+  color: var(--ink);
+  border: 1px solid #c3ccd6;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4), inset 0 1px 0 #fff;
+  font-family: Georgia, "Times New Roman", serif;
+  padding: 0;
+  margin: 0;
+  text-align: left;
   cursor: grab;
-  touch-action: none;               /* cards: we handle all touch ourselves */
+  /* Cards are drag sources: no scrolling while starting a drag. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
 }
 
-.card.red { color: #c62828; }
+button.card { font: inherit; }
 
-.card.down {
-  background:
-    repeating-linear-gradient(45deg, #1565c0 0 6px, #0d47a1 6px 12px);
-  border: 3px solid #e8eaf6;
-  cursor: pointer;
+/* Overlap: each following card reveals --peek of itself.
+   flex:none stops flex from shrinking cards in a tall pile. */
+.pile .card { flex: none; }
+.pile .card + .card {
+  margin-top: calc(-140% + var(--peek));
+}
+.pile .card:first-child { margin-top: 0; }
+
+.card.drag-source { opacity: 0.35; }
+.card.drag-ghost {
+  position: fixed !important;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+  pointer-events: none;
+  opacity: 0.95;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  margin: 0 !important;
+}
+.slot.drop-target,
+.pile.drop-target {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+  border-radius: var(--card-radius);
 }
 
+.card.red { color: var(--red); }
+.card.selected {
+  outline: 3px solid var(--gold);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.35), 0 4px 10px rgba(0, 0, 0, 0.5);
+  z-index: 5;
+}
+
+/* Corner rank/suit: inset from the top-left (and bottom-right) edges.
+   Sized in cqw so the corner always fits inside the --peek strip. */
 .card .corner {
   position: absolute;
+  top: 6%;
+  left: 9%;
   display: flex;
   flex-direction: column;
   align-items: center;
   line-height: 1;
+  font-size: clamp(9px, 4vw, 20px);
+  font-size: 17cqw;
   font-weight: 700;
-  font-size: calc(var(--cw) * 0.24);
+  text-align: center;
+  z-index: 1;
 }
-.card .corner span { font-size: calc(var(--cw) * 0.2); }
-.card .tl { top: 3px; left: 4px; }
-.card .br { bottom: 3px; right: 4px; transform: rotate(180deg); }
-
-.card .pip {
-  position: absolute;
-  inset: 0;
+.card .corner .suit {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(var(--cw) * 0.55);
-  opacity: 0.9;
+  height: 1.1em;
+  font-size: 15cqw;
+  margin-top: 2px;
+  line-height: 1;
+}
+.card .corner-br {
+  top: auto;
+  left: auto;
+  right: 9%;
+  bottom: 8%;
+  transform: rotate(180deg);
 }
 
-#dragLayer {
-  position: fixed;
-  left: 0;
-  top: 0;
+/* Centre art, kept in the middle third so a stacked card's peek strip
+   never shows a sliced pip from the card underneath. */
+.card .centre {
+  position: absolute;
+  inset: 32% 20% 32% 20%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   pointer-events: none;
-  z-index: 100;
 }
-#dragLayer .card {
-  position: absolute;
-  left: 0;
-  margin-top: 0 !important;
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5);
-}
-
-.hint {
-  text-align: center;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.55);
-  padding: 6px 10px 12px;
-}
-
-#overlay, #confirmOverlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+/* One large centred suit pip on every card, sized to the card itself. */
+.card .ace-pip {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 300;
-  padding: 16px;
+  width: 1em;
+  height: 1em;
+  font-size: clamp(16px, 10vw, 50px);
+  font-size: 44cqw;
+  line-height: 1;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.08);
 }
 
-.winbox {
-  background: #fffde7;
-  color: #33301a;
-  padding: 24px 22px;
-  border-radius: 14px;
-  text-align: center;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  max-width: 92vw;
+/* Art Deco card back: deep teal-navy field, gold sunburst + diamond
+   lattice, and a stepped gold frame. */
+.card.face-down {
+  background:
+    /* Sunburst rays radiating from the centre */
+    repeating-conic-gradient(from -90deg at 50% 50%, rgba(212, 175, 55, 0.16) 0deg 7deg, transparent 7deg 14deg),
+    /* Diamond lattice */
+    repeating-linear-gradient(45deg, rgba(212, 175, 55, 0.10) 0 2px, transparent 2px 11px),
+    repeating-linear-gradient(-45deg, rgba(212, 175, 55, 0.10) 0 2px, transparent 2px 11px),
+    /* Base: deep teal-navy */
+    linear-gradient(155deg, #14506b 0%, #0e3550 45%, #082236 100%);
+  border-color: #d4af37;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(212, 175, 55, 0.55);
 }
-.winbox h2 { margin: 0 0 10px; font-size: clamp(18px, 5vw, 26px); }
+/* Stepped double gold frame, inset from the card edges */
+.card.face-down::before {
+  content: "";
+  position: absolute;
+  inset: 5% 7.5%;
+  border: 2px solid rgba(212, 175, 55, 0.9);
+  border-radius: calc(var(--card-radius) - 3px);
+  box-shadow: inset 0 0 0 3px #0e3550, inset 0 0 0 4px rgba(212, 175, 55, 0.55);
+  pointer-events: none;
+}
 
-.confirmBtns {
+
+/* Placeholders */
+.placeholder {
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  border-radius: var(--card-radius);
+  border: 2px dashed rgba(255, 255, 255, 0.45);
+  background: rgba(0, 0, 0, 0.18);
   display: flex;
-  gap: 12px;
+  align-items: center;
   justify-content: center;
-  margin-top: 14px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: clamp(12px, 4.5vw, 22px);
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+  touch-action: manipulation;
+}
+
+.slot .placeholder { width: 100%; }
+.pile .placeholder { flex: none; }
+
+.stock-count {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-family: system-ui, sans-serif;
+  font-size: clamp(11px, 4vw, 16px);
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+/* Dialogs */
+dialog {
+  border: none;
+  border-radius: 14px;
+  padding: 20px;
+  max-width: min(420px, calc(100vw - 32px));
+  color: var(--ink);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+dialog h2 { margin-top: 0; }
+.dialog-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 16px;
   flex-wrap: wrap;
 }
-#confirmNo { background: #cfd8dc; color: #37474f; }
+.dialog-actions button {
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: 1px solid #9ca3af;
+  background: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.dialog-actions button.primary {
+  background: var(--felt);
+  border-color: var(--felt);
+  color: #fff;
+}
 
-.confetti {
+.toast {
   position: fixed;
-  top: -20px;
-  width: 10px;
-  height: 14px;
-  z-index: 250;
-  animation: fall linear forwards;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translate(-50%, 16px);
+  background: rgba(17, 24, 39, 0.92);
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  z-index: 50;
+  max-width: calc(100vw - 32px);
+  text-align: center;
 }
-@keyframes fall {
-  to { transform: translateY(110vh) rotate(720deg); }
-}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-/* ---------- Phones ---------- */
-@media (max-width: 560px) {
-  :root {
-    --gap: 3px;
-    --cw: min(12.6vw, 64px);
-  }
-
-  header {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    padding: 6px 8px;
-  }
-  header h1 { text-align: center; }
-
-  /* keep all buttons on a single row */
-  .controls {
-    flex-wrap: nowrap;
-    justify-content: center;
-    gap: 5px;
-  }
-  button {
-    padding: 8px 8px;
-    font-size: 12px;
-    min-height: 38px;
-    white-space: nowrap;
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-
-  .stats {
-    width: 100%;
-    justify-content: center;
-    gap: 16px;
-    font-size: 12px;
-  }
-
-  #topRow, #tableau { padding: 8px 2px 2px; }
-  #tableau { padding-top: 10px; }
-
-  .hint { font-size: 11px; padding: 4px 8px 10px; }
-}
-
-/* Very narrow phones (e.g. 320px wide): squeeze gaps to keep 7 columns visible */
-@media (max-width: 380px) {
-  :root {
-    --gap: 2px;
-    --cw: 12.8vw;
-  }
-  button { padding: 7px 4px; font-size: 11px; }
-  .controls { gap: 3px; }
-  .stats { gap: 10px; font-size: 11px; }
-  header { padding: 6px 4px; }
-  header h1 { font-size: 14px; letter-spacing: 0; }
+/* Small phones: tighter peek so tall piles stay reachable */
+@media (max-width: 480px) {
+  :root { --peek: 20px; --gap: 4px; --card-radius: 4px; }
+  .app { padding-left: 6px; padding-right: 6px; }
+  .controls button { padding: 10px 12px; font-size: 14px; }
 }

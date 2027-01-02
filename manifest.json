@@ -1,19 +1,17 @@
 {
   "name": "Solitaire",
   "short_name": "Solitaire",
-  "description": "Klondike solitaire that scales to any screen. Works offline.",
-  "id": "solitaire",
+  "description": "Mobile-friendly Klondike Solitaire.",
+  "id": "solitaire-pwa",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
-  "theme_color": "#123f28",
-  "background_color": "#1b5e3b",
-  "lang": "en",
-  "dir": "ltr",
-  "categories": ["games"],
+  "background_color": "#14532d",
+  "theme_color": "#166534",
+  "categories": ["games", "entertainment"],
   "icons": [
+    {
     {
       "src": "./icons/icon-192.png",
       "sizes": "192x192",
